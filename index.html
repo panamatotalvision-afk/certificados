@@ -18,6 +18,9 @@
     button{width:100%;padding:17px;border:0;border-radius:14px;font-size:17px;font-weight:700;margin-top:18px;background:#0b4fbf;color:#fff}
     button.confirm{background:#1a9e4b}
     button.bad{background:#c62828}
+    button.mini{width:auto;padding:6px 14px;font-size:12px;font-weight:600;margin-top:16px;background:none;color:#c62828;border:1px solid #f0c2c2;border-radius:10px}
+    button.mini.bad{background:#c62828;color:#fff;border:0}
+    input.pin.chico{font-size:20px;letter-spacing:6px}
     button.link{background:none;color:#6b7a99;font-size:14px;font-weight:600;padding:10px;margin-top:6px}
     button:disabled{opacity:.55}
     input,select{width:100%;box-sizing:border-box;padding:13px;margin:6px 0;border:1px solid #cfd6e6;border-radius:12px;font-size:16px;background:#fff;color:#0b2a6b}
@@ -150,8 +153,8 @@
       h += fila('Código leído', d.codigo || '—');
     }
     if (d.estado === 'Activo') h += `<button id="b" onclick="paso1()">Canjear $${esc(d.valor)}</button>`;
-    if (USER && USER.rol === 'admin' && (d.estado === 'Activo' || d.estado === 'Vencido'))
-      h += `<div id="anul"><button class="link" onclick="pedirAnular()">Anular certificado</button></div>`;
+    if (USER && (d.estado === 'Activo' || d.estado === 'Vencido'))
+      h += `<div id="anul"><button class="mini" onclick="pedirAnular()">Anular</button></div>`;
     app.innerHTML = h + pie();
   }
 
@@ -169,7 +172,7 @@
     try { mostrar(await api('canjear', { token: getToken(), codigo: CODIGO })); } catch (e) { fallo(e); }
   }
 
-  // Anular (solo admin): motivo + doble confirmación
+  // Anular: motivo + PIN de un admin + doble confirmación
   function pedirAnular() {
     document.getElementById('anul').innerHTML = `<h2>Anular certificado</h2>
       <select id="motivo">
@@ -179,21 +182,33 @@
         <option>Error al emitir</option>
         <option>Otro</option>
       </select>
+      <input id="pinA" class="pin chico" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN de admin">
       <div class="err" id="errA"></div>
-      <button class="bad" id="ba" onclick="anular1()">Anular</button>`;
+      <button class="mini bad" id="ba" onclick="anular1()">Anular</button>`;
   }
 
   function anular1() {
-    if (!document.getElementById('motivo').value) { document.getElementById('errA').textContent = 'Elige el motivo.'; return; }
+    const err = document.getElementById('errA');
+    if (!document.getElementById('motivo').value) { err.textContent = 'Elige el motivo.'; return; }
+    if (document.getElementById('pinA').value.trim().length < 4) { err.textContent = 'Escribe el PIN de un admin.'; return; }
+    err.textContent = '';
     const b = document.getElementById('ba');
-    b.textContent = 'Toca otra vez para CONFIRMAR la anulación';
+    b.textContent = 'Toca otra vez para confirmar';
     b.onclick = anular2;
   }
 
   async function anular2() {
     const b = document.getElementById('ba');
     b.disabled = true; b.textContent = 'Anulando…';
-    try { mostrar(await api('anular', { token: getToken(), codigo: CODIGO, motivo: document.getElementById('motivo').value })); } catch (e) { fallo(e); }
+    try {
+      mostrar(await api('anular', { token: getToken(), codigo: CODIGO, motivo: document.getElementById('motivo').value, pin: document.getElementById('pinA').value.trim() }));
+    } catch (e) {
+      const msg = (e && e.message) || String(e);
+      if (msg.indexOf('SESION') !== -1) return fallo(e);
+      document.getElementById('errA').textContent = msg;
+      document.getElementById('pinA').value = '';
+      b.disabled = false; b.textContent = 'Anular'; b.onclick = anular1;
+    }
   }
 
   function buscarCert() {
