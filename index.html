@@ -19,7 +19,7 @@
     button.confirm{background:#1a9e4b}
     button.link{background:none;color:#6b7a99;font-size:14px;font-weight:600;padding:10px;margin-top:6px}
     button:disabled{opacity:.55}
-    input{width:100%;box-sizing:border-box;padding:13px;margin:6px 0;border:1px solid #cfd6e6;border-radius:12px;font-size:16px}
+    input,select{width:100%;box-sizing:border-box;padding:13px;margin:6px 0;border:1px solid #cfd6e6;border-radius:12px;font-size:16px;background:#fff;color:#0b2a6b}
     input.pin{font-size:28px;letter-spacing:10px;text-align:center}
     a.btn{display:block;padding:15px;border-radius:14px;color:#fff;text-decoration:none;font-weight:700;margin-top:10px}
     a.wa{background:#25d366} a.img{background:#0b2a6b}
@@ -141,7 +141,7 @@
     let h = cab() + `<div class="estado ${cls}">${txt}</div>`;
     if (d.estado !== 'NO_EXISTE') {
       h += fila('Código', d.codigo) + fila('Valor', '$' + d.valor) +
-           fila('Cliente', d.cliente || '—') + fila('Vence', d.vence);
+           fila('Comprado por', d.cliente || '—') + fila('Vence', d.vence);
       if (d.canjeadoEl) h += fila('Canjeado el', d.canjeadoEl) + fila('Canjeado por', d.canjeadoPor);
     } else {
       h += fila('Código leído', d.codigo || '—');
@@ -166,8 +166,13 @@
 
   function formulario() {
     app.innerHTML = cab() + `<h2>Nuevo certificado</h2>
-      <input id="valor" type="number" inputmode="decimal" placeholder="Valor ($)">
-      <input id="cliente" placeholder="Nombre del cliente">
+      <select id="valor">
+        <option value="">Valor del certificado…</option>
+        <option value="25">$25</option>
+        <option value="50">$50</option>
+        <option value="100">$100</option>
+      </select>
+      <input id="cliente" placeholder="Quién compró (opcional)">
       <input id="telefono" type="tel" placeholder="WhatsApp (ej. 6123-4567)">
       <input id="email" type="email" placeholder="Email (opcional)">
       <div class="err" id="err"></div>
@@ -177,7 +182,7 @@
   async function emitir() {
     const v = id => document.getElementById(id).value.trim();
     const datos = { valor: v('valor'), cliente: v('cliente'), telefono: v('telefono'), email: v('email') };
-    if (!(Number(datos.valor) > 0)) { document.getElementById('err').textContent = 'Escribe el valor.'; return; }
+    if (!(Number(datos.valor) > 0)) { document.getElementById('err').textContent = 'Elige el valor del certificado.'; return; }
     const g = document.getElementById('g');
     g.disabled = true;
     g.textContent = 'Generando… (unos segundos)';
