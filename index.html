@@ -17,6 +17,7 @@
     .dato b{text-align:right}
     button{width:100%;padding:17px;border:0;border-radius:14px;font-size:17px;font-weight:700;margin-top:18px;background:#0b4fbf;color:#fff}
     button.confirm{background:#1a9e4b}
+    button.bad{background:#c62828}
     button.link{background:none;color:#6b7a99;font-size:14px;font-weight:600;padding:10px;margin-top:6px}
     button:disabled{opacity:.55}
     input,select{width:100%;box-sizing:border-box;padding:13px;margin:6px 0;border:1px solid #cfd6e6;border-radius:12px;font-size:16px;background:#fff;color:#0b2a6b}
@@ -142,11 +143,15 @@
     if (d.estado !== 'NO_EXISTE') {
       h += fila('Código', d.codigo) + fila('Valor', '$' + d.valor) +
            fila('Comprado por', d.cliente || '—') + fila('Vence', d.vence);
-      if (d.canjeadoEl) h += fila('Canjeado el', d.canjeadoEl) + fila('Canjeado por', d.canjeadoPor);
+      if (d.canjeadoEl) h += d.estado === 'Anulado'
+        ? fila('Anulado el', d.canjeadoEl) + fila('Anulado por', d.canjeadoPor)
+        : fila('Canjeado el', d.canjeadoEl) + fila('Canjeado por', d.canjeadoPor);
     } else {
       h += fila('Código leído', d.codigo || '—');
     }
     if (d.estado === 'Activo') h += `<button id="b" onclick="paso1()">Canjear $${esc(d.valor)}</button>`;
+    if (USER && USER.rol === 'admin' && (d.estado === 'Activo' || d.estado === 'Vencido'))
+      h += `<div id="anul"><button class="link" onclick="pedirAnular()">Anular certificado</button></div>`;
     app.innerHTML = h + pie();
   }
 
@@ -164,6 +169,38 @@
     try { mostrar(await api('canjear', { token: getToken(), codigo: CODIGO })); } catch (e) { fallo(e); }
   }
 
+  // Anular (solo admin): motivo + doble confirmación
+  function pedirAnular() {
+    document.getElementById('anul').innerHTML = `<h2>Anular certificado</h2>
+      <select id="motivo">
+        <option value="">Motivo…</option>
+        <option>No pagó</option>
+        <option>Billetes falsos</option>
+        <option>Error al emitir</option>
+        <option>Otro</option>
+      </select>
+      <div class="err" id="errA"></div>
+      <button class="bad" id="ba" onclick="anular1()">Anular</button>`;
+  }
+
+  function anular1() {
+    if (!document.getElementById('motivo').value) { document.getElementById('errA').textContent = 'Elige el motivo.'; return; }
+    const b = document.getElementById('ba');
+    b.textContent = 'Toca otra vez para CONFIRMAR la anulación';
+    b.onclick = anular2;
+  }
+
+  async function anular2() {
+    const b = document.getElementById('ba');
+    b.disabled = true; b.textContent = 'Anulando…';
+    try { mostrar(await api('anular', { token: getToken(), codigo: CODIGO, motivo: document.getElementById('motivo').value })); } catch (e) { fallo(e); }
+  }
+
+  function buscarCert() {
+    const c = document.getElementById('buscar').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (c) location.href = '?cert=' + encodeURIComponent(c);
+  }
+
   function formulario() {
     app.innerHTML = cab() + `<h2>Nuevo certificado</h2>
       <select id="valor">
@@ -176,7 +213,10 @@
       <input id="telefono" type="tel" placeholder="WhatsApp (ej. 6123-4567)">
       <input id="email" type="email" placeholder="Email (opcional)">
       <div class="err" id="err"></div>
-      <button id="g" onclick="emitir()">Generar certificado</button>` + pie();
+      <button id="g" onclick="emitir()">Generar certificado</button>
+      <h2 style="margin-top:30px">Buscar / anular un certificado</h2>
+      <input id="buscar" placeholder="Código (ej. TVGR-2026-0004-D28L)" autocapitalize="characters">
+      <button onclick="buscarCert()">Buscar</button>` + pie();
   }
 
   async function emitir() {
