@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Total Vision · Certificados</title>
+  <style>
+    body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef3fb;margin:0;padding:20px;color:#0b2a6b}
+    .card{background:#fff;border-radius:18px;padding:24px;max-width:420px;margin:0 auto;box-shadow:0 6px 20px rgba(11,42,107,.10);text-align:center}
+    h1{font-size:21px;margin:0}
+    h2{font-size:18px;margin:16px 0 8px}
+    .sub{color:#6b7a99;font-size:13px;margin:4px 0 14px}
+    .estado{font-size:28px;font-weight:800;margin:14px 0}
+    .ok{color:#1a9e4b}.warn{color:#d48a00}.bad{color:#c62828}
+    .dato{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #eef1f7;padding:10px 0;font-size:15px;text-align:left}
+    .dato b{text-align:right}
+    button{width:100%;padding:17px;border:0;border-radius:14px;font-size:17px;font-weight:700;margin-top:18px;background:#0b4fbf;color:#fff}
+    button.confirm{background:#1a9e4b}
+    button.link{background:none;color:#6b7a99;font-size:14px;font-weight:600;padding:10px;margin-top:6px}
+    button:disabled{opacity:.55}
+    input{width:100%;box-sizing:border-box;padding:13px;margin:6px 0;border:1px solid #cfd6e6;border-radius:12px;font-size:16px}
+    input.pin{font-size:28px;letter-spacing:10px;text-align:center}
+    a.btn{display:block;padding:15px;border-radius:14px;color:#fff;text-decoration:none;font-weight:700;margin-top:10px}
+    a.wa{background:#25d366} a.img{background:#0b2a6b}
+    img{max-width:100%;border-radius:10px;margin-top:12px}
+    .err{color:#c62828;font-size:14px;min-height:18px}
+    .quien{color:#9aa6bf;font-size:12px;margin-top:18px}
+    .quien a{color:#9aa6bf}
+  </style>
+</head>
+<body>
+  <div class="card" id="app">Cargando…</div>
+
+<script>
+  // Dirección del script de Google (el "motor" del sistema)
+  const API = 'https://script.google.com/macros/s/AKfycby5khfs-cThXPZwg-fj2pAqkA1g64949M-aHjINaLLzK7JAWt0pevKmx75iH9HFSYa7/exec';
+  const NEGOCIO = 'Total Vision';
+  const CLAVE = 'tv_token';
+  const CODIGO = (new URLSearchParams(location.search).get('cert') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+  let USER = null;
+
+  const app = document.getElementById('app');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const cab = () => `<h1>${esc(NEGOCIO)}</h1><div class="sub">Certificados de regalo</div>`;
+  const pie = () => USER ? `<div class="quien">Sesión: ${esc(USER.nombre)} · <a href="#" onclick="cerrar();return false;">Salir</a></div>` : '';
+  const fila = (a, b) => `<div class="dato"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
+
+  function getToken() { try { return localStorage.getItem(CLAVE) || ''; } catch (e) { return window.__tok || ''; } }
+  function setToken(t) { window.__tok = t; try { t ? localStorage.setItem(CLAVE, t) : localStorage.removeItem(CLAVE); } catch (e) {} }
+
+  // Llama al script sin enviar cuentas ni cookies de Google
+  async function api(accion, datos) {
+    const r = await fetch(API, {
+      method: 'POST',
+      credentials: 'omit',
+      redirect: 'follow',
+      body: JSON.stringify(Object.assign({ accion: accion }, datos || {}))
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Error');
+    return j.data;
+  }
+
+  function fallo(e) {
+    const msg = (e && e.message) || String(e);
+    if (msg.indexOf('SESION') !== -1) { setToken(''); USER = null; return pedirPin('Tu sesión terminó. Entra otra vez con tu PIN.'); }
+    app.innerHTML = cab() + `<div class="estado bad">Error</div><p>${esc(msg)}</p><button onclick="location.reload()">Reintentar</button>` + pie();
+  }
+
+  const ESTADOS = {
+    Activo:    ['✅ VÁLIDO', 'ok'],
+    Canjeado:  ['⚠️ YA CANJEADO', 'warn'],
+    Vencido:   ['❌ VENCIDO', 'bad'],
+    Anulado:   ['❌ ANULADO', 'bad'],
+    NO_EXISTE: ['❌ NO EXISTE', 'bad']
+  };
+
+  async function inicio() {
+    const t = getToken();
+    if (!t) return CODIGO ? publico() : pedirPin();
+    app.innerHTML = cab() + '<p>Cargando…</p>';
+    try { USER = await api('quienSoy', { token: t }); continuar(); }
+    catch (e) { setToken(''); CODIGO ? publico() : pedirPin(); }
+  }
+
+  function continuar() {
+    if (CODIGO) return consultar();
+    if (USER.rol === 'admin') return formulario();
+    app.innerHTML = cab() + `<p>Escanea el QR de un certificado con la cámara del celular.</p>` + pie();
+  }
+
+  // Lo que ve un cliente o cualquier persona sin PIN
+  function publico() {
+    app.innerHTML = cab() + `<p style="font-size:17px">🎁 Este es un certificado de regalo.</p>
+      <p>Preséntalo en nuestra óptica para usarlo.</p>
+      <button class="link" onclick="pedirPin()">Soy del personal</button>`;
+  }
+
+  function pedirPin(aviso) {
+    app.innerHTML = cab() + `<h2>Acceso del personal</h2>
+      ${aviso ? '<p class="sub">' + esc(aviso) + '</p>' : ''}
+      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••••">
+      <div class="err" id="err"></div>
+      <button id="e" onclick="entrar()">Entrar</button>`;
+    const i = document.getElementById('pin');
+    i.focus();
+    i.addEventListener('keydown', ev => { if (ev.key === 'Enter') entrar(); });
+  }
+
+  async function entrar() {
+    const pin = document.getElementById('pin').value.trim();
+    const err = document.getElementById('err');
+    if (pin.length < 4) { err.textContent = 'Escribe tu PIN.'; return; }
+    const b = document.getElementById('e');
+    b.disabled = true; b.textContent = 'Verificando…';
+    try {
+      const r = await api('login', { pin: pin });
+      setToken(r.token); USER = { nombre: r.nombre, rol: r.rol }; continuar();
+    } catch (e) {
+      b.disabled = false; b.textContent = 'Entrar';
+      err.textContent = (e && e.message) || 'Error';
+      document.getElementById('pin').value = '';
+    }
+  }
+
+  function cerrar() {
+    const t = getToken(); setToken(''); USER = null;
+    if (t) api('salir', { token: t }).catch(() => {});
+    CODIGO ? publico() : pedirPin();
+  }
+
+  async function consultar() {
+    app.innerHTML = cab() + '<p>Consultando…</p>';
+    try { mostrar(await api('consultar', { token: getToken(), codigo: CODIGO })); } catch (e) { fallo(e); }
+  }
+
+  function mostrar(d) {
+    const [txt, cls] = ESTADOS[d.estado] || [d.estado, 'bad'];
+    let h = cab() + `<div class="estado ${cls}">${txt}</div>`;
+    if (d.estado !== 'NO_EXISTE') {
+      h += fila('Código', d.codigo) + fila('Valor', '$' + d.valor) +
+           fila('Cliente', d.cliente || '—') + fila('Vence', d.vence);
+      if (d.canjeadoEl) h += fila('Canjeado el', d.canjeadoEl) + fila('Canjeado por', d.canjeadoPor);
+    } else {
+      h += fila('Código leído', d.codigo || '—');
+    }
+    if (d.estado === 'Activo') h += `<button id="b" onclick="paso1()">Canjear $${esc(d.valor)}</button>`;
+    app.innerHTML = h + pie();
+  }
+
+  function paso1() {
+    const b = document.getElementById('b');
+    b.textContent = 'Toca otra vez para CONFIRMAR';
+    b.className = 'confirm';
+    b.onclick = paso2;
+  }
+
+  async function paso2() {
+    const b = document.getElementById('b');
+    b.disabled = true;
+    b.textContent = 'Canjeando…';
+    try { mostrar(await api('canjear', { token: getToken(), codigo: CODIGO })); } catch (e) { fallo(e); }
+  }
+
+  function formulario() {
+    app.innerHTML = cab() + `<h2>Nuevo certificado</h2>
+      <input id="valor" type="number" inputmode="decimal" placeholder="Valor ($)">
+      <input id="cliente" placeholder="Nombre del cliente">
+      <input id="telefono" type="tel" placeholder="WhatsApp (ej. 6123-4567)">
+      <input id="email" type="email" placeholder="Email (opcional)">
+      <div class="err" id="err"></div>
+      <button id="g" onclick="emitir()">Generar certificado</button>` + pie();
+  }
+
+  async function emitir() {
+    const v = id => document.getElementById(id).value.trim();
+    const datos = { valor: v('valor'), cliente: v('cliente'), telefono: v('telefono'), email: v('email') };
+    if (!(Number(datos.valor) > 0)) { document.getElementById('err').textContent = 'Escribe el valor.'; return; }
+    const g = document.getElementById('g');
+    g.disabled = true;
+    g.textContent = 'Generando… (unos segundos)';
+    try { listo(await api('emitir', { token: getToken(), datos: datos })); } catch (e) { fallo(e); }
+  }
+
+  function listo(r) {
+    let h = cab() + `<div class="estado ok">✅ Creado</div>` +
+      fila('Código', r.codigo) + fila('Vence', r.vence) +
+      `<img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(r.imagenId)}&sz=w1000" alt="Certificado">`;
+    if (r.whatsapp) h += `<a class="btn wa" href="${esc(r.whatsapp)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`;
+    h += `<a class="btn img" href="${esc(r.imagenUrl)}" target="_blank" rel="noopener">Abrir / descargar imagen</a>`;
+    if (r.correoEnviado) h += `<p class="sub">📧 Enviado a ${esc(r.email)}</p>`;
+    h += `<button onclick="formulario()">Crear otro</button>`;
+    app.innerHTML = h + pie();
+  }
+
+  inicio();
+</script>
+</body>
+</html>
