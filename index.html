@@ -145,7 +145,8 @@
     let h = cab() + `<div class="estado ${cls}">${txt}</div>`;
     if (d.estado !== 'NO_EXISTE') {
       h += fila('Código', d.codigo) + fila('Valor', '$' + d.valor) +
-           fila('Comprado por', d.cliente || '—') + fila('Vence', d.vence);
+           fila('Comprado por', d.cliente || '—') + fila('Vence', d.vence) +
+           (d.factura ? fila('Factura', d.factura) : '');
       if (d.canjeadoEl) h += d.estado === 'Anulado'
         ? fila('Anulado el', d.canjeadoEl) + fila('Anulado por', d.canjeadoPor)
         : fila('Canjeado el', d.canjeadoEl) + fila('Canjeado por', d.canjeadoPor);
@@ -225,6 +226,7 @@
         <option value="100">$100</option>
       </select>
       <input id="cliente" placeholder="Quién compró (opcional)">
+      <input id="factura" placeholder="N° de factura (opcional)">
       <input id="telefono" type="tel" placeholder="WhatsApp (ej. 6123-4567)">
       <input id="email" type="email" placeholder="Email (opcional)">
       <div class="err" id="err"></div>
@@ -236,7 +238,7 @@
 
   async function emitir() {
     const v = id => document.getElementById(id).value.trim();
-    const datos = { valor: v('valor'), cliente: v('cliente'), telefono: v('telefono'), email: v('email') };
+    const datos = { valor: v('valor'), cliente: v('cliente'), telefono: v('telefono'), email: v('email'), factura: v('factura') };
     if (!(Number(datos.valor) > 0)) { document.getElementById('err').textContent = 'Elige el valor del certificado.'; return; }
     const g = document.getElementById('g');
     g.disabled = true;
